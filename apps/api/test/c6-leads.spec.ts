@@ -96,6 +96,34 @@ describe("C6 lead webhook", () => {
     });
   });
 
+  test("ignores events that are not lead.created", async () => {
+    const controller = new C6LeadsController(companies as never, contacts as never);
+
+    await expect(
+      controller.ingest("test-secret", {
+        event: "contact.updated",
+        data: {},
+      }),
+    ).resolves.toEqual({
+      status: "ignored",
+      event: "contact.updated",
+    });
+  });
+
+  test("rejects lead events missing the contact email or name", async () => {
+    const controller = new C6LeadsController(companies as never, contacts as never);
+
+    await expect(
+      controller.ingest("test-secret", {
+        event: "lead.created",
+        data: { email: "test@example.com" },
+      }),
+    ).resolves.toEqual({
+      status: "rejected",
+      reason: "email_and_contactName_required",
+    });
+  });
+
   test("does not misreport a company conflict as a duplicate contact", async () => {
     const conflictingCompanies = {
       list: async () => ({ rows: [], total: 0, facetCounts: {} }),

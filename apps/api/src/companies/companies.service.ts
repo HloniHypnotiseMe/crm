@@ -290,6 +290,7 @@ export class CompaniesService {
 			const created = await tx.company.create({
 				data: {
 					name: input.name.trim(),
+					industry: blankToNull(input.industry ?? ""),
 					domain,
 					website: domain ? `https://${domain}` : null,
 					ownerId: input.ownerId ?? null,

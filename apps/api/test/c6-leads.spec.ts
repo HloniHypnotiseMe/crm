@@ -17,13 +17,18 @@ const contacts = {
 	}),
 };
 
+let createdCompanyInput: { name: string; industry?: string } | undefined;
+
 const companies = {
 	list: async () => ({ rows: [], total: 0, facetCounts: {} }),
-	create: async (input: { name: string }) => ({
+	create: async (input: { name: string; industry?: string }) => {
+		createdCompanyInput = input;
+		return ({
 		id: "company_123",
 		name: input.name,
 		domain: null,
-	}),
+		});
+	},
 };
 
 describe("C6 lead webhook", () => {
@@ -57,6 +62,7 @@ describe("C6 lead webhook", () => {
 	});
 
 	test("creates a company and contact from a C6 lead", async () => {
+		createdCompanyInput = undefined;
 		const controller = new C6LeadsController(
 			companies as never,
 			contacts as never,
@@ -70,6 +76,7 @@ describe("C6 lead webhook", () => {
 					email: "test@example.com",
 					phone: "0100000000",
 					companyName: "Acme",
+					industry: "Technology",
 				},
 			}),
 		).resolves.toEqual({
@@ -77,6 +84,10 @@ describe("C6 lead webhook", () => {
 			contactId: "contact_123",
 			companyId: "company_123",
 			source: "c6group.co.za",
+		});
+		expect(createdCompanyInput).toEqual({
+			name: "Acme",
+			industry: "Technology",
 		});
 	});
 

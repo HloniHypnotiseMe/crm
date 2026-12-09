@@ -1,122 +1,135 @@
-import {
-  Body,
-  ConflictException,
-  Controller,
-  Headers,
-  HttpCode,
-  Post,
-  UnauthorizedException,
-} from "@nestjs/common";
 import { timingSafeEqual } from "node:crypto";
+import {
+	Body,
+	ConflictException,
+	Controller,
+	Headers,
+	HttpCode,
+	Post,
+	UnauthorizedException,
+} from "@nestjs/common";
+import { z } from "zod";
 import { CompaniesService } from "../companies/companies.service";
 import { ContactsService } from "../contacts/contacts.service";
 
-interface C6LeadEvent {
-  event: string;
-  data?: {
-    companyName?: string;
-    industry?: string;
-    contactName?: string;
-    phone?: string;
-    email?: string;
-    challenge?: string;
-    [key: string]: unknown;
-  };
-}
+const c6LeadEventSchema = z.object({
+	event: z.string().optional(),
+	data: z
+		.object({
+			companyName: z.string().optional(),
+			industry: z.string().optional(),
+			contactName: z.string().optional(),
+			phone: z.string().optional(),
+			email: z.string().optional(),
+			challenge: z.string().optional(),
+		})
+		.optional(),
+});
+
+type C6LeadEventPayload = z.input<typeof c6LeadEventSchema>;
 
 function safeEqual(expected: string, received: string | undefined): boolean {
-  if (!expected || !received) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(received);
-  return a.length === b.length && timingSafeEqual(a, b);
+	if (!expected || !received) return false;
+	const a = Buffer.from(expected);
+	const b = Buffer.from(received);
+	return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function splitName(value: string): { firstName: string; lastName?: string } {
-  const parts = value.trim().split(/\s+/).filter(Boolean);
-  return {
-    firstName: parts[0] ?? "",
-    lastName: parts.length > 1 ? parts.slice(1).join(" ") : undefined,
-  };
+function splitName(value: string) {
+	const parts = value.trim().split(/\s+/).filter(Boolean);
+	return {
+		firstName: parts[0] ?? "",
+		lastName: parts.length > 1 ? parts.slice(1).join(" ") : undefined,
+	};
 }
 
 @Controller("internal/c6-leads")
 export class C6LeadsController {
-  constructor(
-    private readonly companies: CompaniesService,
-    private readonly contacts: ContactsService,
-  ) {}
+	constructor(
+		private readonly companies: CompaniesService,
+		private readonly contacts: ContactsService,
+	) {}
 
-  @Post()
-  @HttpCode(202)
-  async ingest(
-    @Headers("x-c6-event-secret") secret: string | undefined,
-    @Body() payload: C6LeadEvent,
-  ) {
-    const expected = process.env.C6_MAIL_WEBHOOK_SECRET ?? "";
-    if (!safeEqual(expected, secret)) {
-      throw new UnauthorizedException("Invalid C6 event secret");
-    }
+	@Post()
+	@HttpCode(202)
+	async ingest(
+		@Headers("x-c6-event-secret") secret: string | undefined,
+		@Body() payload: C6LeadEventPayload,
+	) {
+		const expected = process.env.C6_MAIL_WEBHOOK_SECRET ?? "";
+		if (!safeEqual(expected, secret)) {
+			throw new UnauthorizedException("Invalid C6 event secret");
+		}
 
-    if (payload?.event !== "lead.created") {
-      return { status: "ignored", event: payload?.event ?? "unknown" };
-    }
+		const parsed = c6LeadEventSchema.safeParse(payload);
+		if (!parsed.success) {
+			return { status: "rejected", reason: "invalid_payload" };
+		}
 
-    const data = payload.data ?? {};
-    const email = typeof data.email === "string" ? data.email.trim() : "";
-    const contactName =
-      typeof data.contactName === "string" ? data.contactName.trim() : "";
+		const event = parsed.data.event ?? "unknown";
+		if (event !== "lead.created") {
+			return { status: "ignored", event };
+		}
 
-    if (!email || !contactName) {
-      return { status: "rejected", reason: "email_and_contactName_required" };
-    }
+		const data = parsed.data.data ?? {};
+		const email = data.email?.trim() ?? "";
+		const contactName = data.contactName?.trim() ?? "";
 
-    try {
-      const { firstName, lastName } = splitName(contactName);
-      const companyName =
-        typeof data.companyName === "string" ? data.companyName.trim() : "";
+		if (!email || !contactName) {
+			return { status: "rejected", reason: "email_and_contactName_required" };
+		}
 
-      let companyId: string | undefined;
-      if (companyName) {
-        const existing = await this.companies.list({
-          q: companyName,
-          sort: "name",
-          dir: "asc",
-          page: 1,
-          pageSize: 1,
-          owner: [],
-          industry: [],
-          enrichment: [],
-          source: [],
-          activity: [],
-          fields: {},
-          archived: false,
-        });
-        companyId =
-          existing.rows[0]?.name.toLowerCase() === companyName.toLowerCase()
-            ? existing.rows[0].id
-            : (await this.companies.create({ name: companyName })).id;
-      }
+		const { firstName, lastName } = splitName(contactName);
+		const companyName = data.companyName?.trim() ?? "";
 
-      const contact = await this.contacts.create({
-        firstName,
-        lastName,
-        email,
-        phone: typeof data.phone === "string" ? data.phone.trim() : undefined,
-        title: "C6 website lead",
-        companyId: companyId ?? null,
-      });
+		let companyId: string | undefined;
+		if (companyName) {
+			const existing = await this.companies.list({
+				q: companyName,
+				sort: "name",
+				dir: "asc",
+				page: 1,
+				pageSize: 1,
+				owner: [],
+				industry: [],
+				enrichment: [],
+				source: [],
+				activity: [],
+				fields: {},
+				archived: false,
+			});
+			companyId =
+				existing.rows[0]?.name.toLowerCase() === companyName.toLowerCase()
+					? existing.rows[0].id
+					: (
+							await this.companies.create({
+								name: companyName,
+								industry: data.industry?.trim(),
+							})
+						).id;
+		}
 
-      return {
-        status: "created",
-        contactId: contact.id,
-        companyId: companyId ?? null,
-        source: "c6group.co.za",
-      };
-    } catch (error) {
-      if (error instanceof ConflictException) {
-        return { status: "already_exists", email };
-      }
-      throw error;
-    }
-  }
+		try {
+			const contact = await this.contacts.create({
+				firstName,
+				lastName,
+				email,
+				phone: data.phone?.trim(),
+				title: "C6 website lead",
+				companyId: companyId ?? null,
+			});
+
+			return {
+				status: "created",
+				contactId: contact.id,
+				companyId: companyId ?? null,
+				source: "c6group.co.za",
+			};
+		} catch (error) {
+			if (error instanceof ConflictException) {
+				return { status: "already_exists", email };
+			}
+			throw error;
+		}
+	}
 }

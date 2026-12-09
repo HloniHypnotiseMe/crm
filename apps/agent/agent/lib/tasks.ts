@@ -73,22 +73,27 @@ export async function claimDue(
 export async function retireExhausted(
 	limit: number = DISPATCH.reconcile.retire,
 ): Promise<TaskSubject[]> {
+	const batchSize = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+	if (batchSize === 0) return [];
+
 	const now = new Date();
 
 	return db.$queryRaw<TaskSubject[]>`
-		UPDATE "agentTask" AS t
-		SET "finishedAt" = ${now},
-			"outcome" = ${RETIRED_OUTCOME}
-		WHERE t.id IN (
+		WITH due AS MATERIALIZED (
 			SELECT c.id
 			FROM "agentTask" AS c
 			WHERE c."finishedAt" IS NULL
 				AND c."attempts" >= ${MAX_ATTEMPTS}
 				AND (c."leasedUntil" IS NULL OR c."leasedUntil" < ${now})
 			ORDER BY c."dueAt" ASC
-			LIMIT ${limit}
+			LIMIT ${batchSize}
 			FOR UPDATE SKIP LOCKED
 		)
+		UPDATE "agentTask" AS t
+		SET "finishedAt" = ${now},
+			"outcome" = ${RETIRED_OUTCOME}
+		FROM due
+		WHERE t.id = due.id
 		RETURNING t.id, t."contactId", t."companyId", t."dealId", t.kind;
 	`;
 }

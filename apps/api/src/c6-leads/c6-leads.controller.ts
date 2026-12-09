@@ -26,6 +26,8 @@ const c6LeadEventSchema = z.object({
 		.optional(),
 });
 
+type C6LeadEventPayload = z.input<typeof c6LeadEventSchema>;
+
 function safeEqual(expected: string, received: string | undefined): boolean {
 	if (!expected || !received) return false;
 	const a = Buffer.from(expected);
@@ -52,7 +54,7 @@ export class C6LeadsController {
 	@HttpCode(202)
 	async ingest(
 		@Headers("x-c6-event-secret") secret: string | undefined,
-		@Body() payload: unknown,
+		@Body() payload: C6LeadEventPayload,
 	) {
 		const expected = process.env.C6_MAIL_WEBHOOK_SECRET ?? "";
 		if (!safeEqual(expected, secret)) {

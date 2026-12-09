@@ -5,10 +5,10 @@ import { AuthModule as BetterAuthModule } from "@thallesp/nestjs-better-auth";
 import { ActivitiesModule } from "./activities/activities.module";
 import { AgentModule } from "./agent/agent.module";
 import { ApiKeysModule } from "./api-keys/api-keys.module";
+import { AppCacheModule } from "./cache/cache.module";
 import { ArchiveModule } from "./archive/archive.module";
 import { AuthModule } from "./auth/auth.module";
 import { BackfillModule } from "./backfill/backfill.module";
-import { AppCacheModule } from "./cache/cache.module";
 import { C6LeadsModule } from "./c6-leads/c6-leads.module";
 import { CompaniesModule } from "./companies/companies.module";
 import { validateEnv } from "./config/env.validation";
@@ -48,6 +48,7 @@ import { WorkspaceModule } from "./workspace/workspace.module";
 			validate: validateEnv,
 		}),
 		AppCacheModule,
+		C6LeadsModule,
 		DatabaseModule,
 		CrmModule,
 		BetterAuthModule.forRoot({ auth, middleware: logAuthRoute }),

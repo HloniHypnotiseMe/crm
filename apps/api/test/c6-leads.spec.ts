@@ -18,7 +18,11 @@ const contacts = {
 
 const companies = {
   list: async () => ({ rows: [], total: 0, facetCounts: {} }),
-  create: async () => ({ id: "company_123", name: "Acme", domain: null }),
+  create: async (input: { name: string }) => ({
+    id: "company_123",
+    name: input.name,
+    domain: null,
+  }),
 };
 
 describe("C6 lead webhook", () => {
@@ -39,13 +43,17 @@ describe("C6 lead webhook", () => {
     await expect(
       controller.ingest("wrong", {
         event: "lead.created",
-        data: { contactName: "Test Lead", email: "test@example.com", companyName: "Acme" },
+        data: {
+          contactName: "Test Lead",
+          email: "test@example.com",
+          companyName: "Acme",
+        },
       }),
     ).rejects.toThrow("Invalid C6 event secret");
   });
 
-  test("creates a contact from a C6 lead", async () => {
-    const controller = new C6LeadsController(contacts as never);
+  test("creates a company and contact from a C6 lead", async () => {
+    const controller = new C6LeadsController(companies as never, contacts as never);
 
     await expect(
       controller.ingest("test-secret", {
@@ -60,6 +68,7 @@ describe("C6 lead webhook", () => {
     ).resolves.toEqual({
       status: "created",
       contactId: "contact_123",
+      companyId: "company_123",
       source: "c6group.co.za",
     });
   });
@@ -67,7 +76,7 @@ describe("C6 lead webhook", () => {
   test("treats duplicate contacts as already captured", async () => {
     const duplicateContacts = {
       create: async () => {
-        throw new ConflictException("A lead already exists.");
+        throw new ConflictException("A contact already uses that email address.");
       },
     };
     const controller = new C6LeadsController(companies as never, duplicateContacts as never);
@@ -75,11 +84,39 @@ describe("C6 lead webhook", () => {
     await expect(
       controller.ingest("test-secret", {
         event: "lead.created",
-        data: { firstName: "Test", email: "test@example.com" },
+        data: {
+          contactName: "Test Lead",
+          email: "test@example.com",
+          companyName: "Acme",
+        },
       }),
     ).resolves.toEqual({
       status: "already_exists",
       email: "test@example.com",
     });
+  });
+
+  test("does not misreport a company conflict as a duplicate contact", async () => {
+    const conflictingCompanies = {
+      list: async () => ({ rows: [], total: 0, facetCounts: {} }),
+      create: async () => {
+        throw new ConflictException("Company creation conflict.");
+      },
+    };
+    const controller = new C6LeadsController(
+      conflictingCompanies as never,
+      contacts as never,
+    );
+
+    await expect(
+      controller.ingest("test-secret", {
+        event: "lead.created",
+        data: {
+          contactName: "Test Lead",
+          email: "test@example.com",
+          companyName: "Acme",
+        },
+      }),
+    ).rejects.toThrow("Company creation conflict.");
   });
 });

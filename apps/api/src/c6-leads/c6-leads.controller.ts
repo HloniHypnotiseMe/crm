@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import {
 	Body,
 	ConflictException,
@@ -7,7 +8,6 @@ import {
 	Post,
 	UnauthorizedException,
 } from "@nestjs/common";
-import { timingSafeEqual } from "node:crypto";
 import { CompaniesService } from "../companies/companies.service";
 import { ContactsService } from "../contacts/contacts.service";
 

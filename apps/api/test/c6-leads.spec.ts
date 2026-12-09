@@ -23,11 +23,11 @@ const companies = {
 	list: async () => ({ rows: [], total: 0, facetCounts: {} }),
 	create: async (input: { name: string; industry?: string }) => {
 		createdCompanyInputs.push(input);
-		return ({
-		id: "company_123",
-		name: input.name,
-		domain: null,
-		});
+		return {
+			id: "company_123",
+			name: input.name,
+			domain: null,
+		};
 	},
 };
 
@@ -85,10 +85,12 @@ describe("C6 lead webhook", () => {
 			companyId: "company_123",
 			source: "c6group.co.za",
 		});
-		expect(createdCompanyInputs).toEqual([{
-			name: "Acme",
-			industry: "Technology",
-		}]);
+		expect(createdCompanyInputs).toEqual([
+			{
+				name: "Acme",
+				industry: "Technology",
+			},
+		]);
 	});
 
 	test("treats duplicate contacts as already captured", async () => {

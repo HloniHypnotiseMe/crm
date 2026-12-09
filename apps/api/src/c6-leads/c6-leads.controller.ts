@@ -101,10 +101,12 @@ export class C6LeadsController {
 			companyId =
 				existing.rows[0]?.name.toLowerCase() === companyName.toLowerCase()
 					? existing.rows[0].id
-					: (await this.companies.create({
-						name: companyName,
-						industry: data.industry?.trim(),
-					})).id;
+					: (
+							await this.companies.create({
+								name: companyName,
+								industry: data.industry?.trim(),
+							})
+						).id;
 		}
 
 		try {

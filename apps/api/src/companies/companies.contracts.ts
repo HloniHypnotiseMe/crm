@@ -19,6 +19,7 @@ export type CompanyListInput = z.infer<typeof companyListInput>;
 
 export const companyCreateInput = z.object({
 	name: z.string().trim().min(1, "A company needs a name."),
+	industry: z.string().trim().optional(),
 	domain: z.string().trim().optional(),
 	ownerId: z.string().nullable().optional(),
 });

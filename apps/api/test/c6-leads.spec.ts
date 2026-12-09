@@ -17,12 +17,12 @@ const contacts = {
 	}),
 };
 
-let createdCompanyInput: { name: string; industry?: string } | undefined;
+const createdCompanyInputs: { name: string; industry?: string }[] = [];
 
 const companies = {
 	list: async () => ({ rows: [], total: 0, facetCounts: {} }),
 	create: async (input: { name: string; industry?: string }) => {
-		createdCompanyInput = input;
+		createdCompanyInputs.push(input);
 		return ({
 		id: "company_123",
 		name: input.name,
@@ -62,7 +62,7 @@ describe("C6 lead webhook", () => {
 	});
 
 	test("creates a company and contact from a C6 lead", async () => {
-		createdCompanyInput = undefined;
+		createdCompanyInputs.length = 0;
 		const controller = new C6LeadsController(
 			companies as never,
 			contacts as never,
@@ -85,10 +85,10 @@ describe("C6 lead webhook", () => {
 			companyId: "company_123",
 			source: "c6group.co.za",
 		});
-		expect(createdCompanyInput).toEqual({
+		expect(createdCompanyInputs).toEqual([{
 			name: "Acme",
 			industry: "Technology",
-		});
+		}]);
 	});
 
 	test("treats duplicate contacts as already captured", async () => {

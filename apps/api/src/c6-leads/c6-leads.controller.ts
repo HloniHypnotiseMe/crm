@@ -8,21 +8,23 @@ import {
 	Post,
 	UnauthorizedException,
 } from "@nestjs/common";
+import { z } from "zod";
 import { CompaniesService } from "../companies/companies.service";
 import { ContactsService } from "../contacts/contacts.service";
 
-interface C6LeadEvent {
-	event: string;
-	data?: {
-		companyName?: string;
-		industry?: string;
-		contactName?: string;
-		phone?: string;
-		email?: string;
-		challenge?: string;
-		[key: string]: unknown;
-	};
-}
+const c6LeadEventSchema = z.object({
+	event: z.string().optional(),
+	data: z
+		.object({
+			companyName: z.string().optional(),
+			industry: z.string().optional(),
+			contactName: z.string().optional(),
+			phone: z.string().optional(),
+			email: z.string().optional(),
+			challenge: z.string().optional(),
+		})
+		.optional(),
+});
 
 function safeEqual(expected: string, received: string | undefined): boolean {
 	if (!expected || !received) return false;
@@ -31,7 +33,7 @@ function safeEqual(expected: string, received: string | undefined): boolean {
 	return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function splitName(value: string): { firstName: string; lastName?: string } {
+function splitName(value: string) {
 	const parts = value.trim().split(/\s+/).filter(Boolean);
 	return {
 		firstName: parts[0] ?? "",
@@ -50,29 +52,33 @@ export class C6LeadsController {
 	@HttpCode(202)
 	async ingest(
 		@Headers("x-c6-event-secret") secret: string | undefined,
-		@Body() payload: C6LeadEvent,
+		@Body() payload: unknown,
 	) {
 		const expected = process.env.C6_MAIL_WEBHOOK_SECRET ?? "";
 		if (!safeEqual(expected, secret)) {
 			throw new UnauthorizedException("Invalid C6 event secret");
 		}
 
-		if (payload?.event !== "lead.created") {
-			return { status: "ignored", event: payload?.event ?? "unknown" };
+		const parsed = c6LeadEventSchema.safeParse(payload);
+		if (!parsed.success) {
+			return { status: "rejected", reason: "invalid_payload" };
 		}
 
-		const data = payload.data ?? {};
-		const email = typeof data.email === "string" ? data.email.trim() : "";
-		const contactName =
-			typeof data.contactName === "string" ? data.contactName.trim() : "";
+		const event = parsed.data.event ?? "unknown";
+		if (event !== "lead.created") {
+			return { status: "ignored", event };
+		}
+
+		const data = parsed.data.data ?? {};
+		const email = data.email?.trim() ?? "";
+		const contactName = data.contactName?.trim() ?? "";
 
 		if (!email || !contactName) {
 			return { status: "rejected", reason: "email_and_contactName_required" };
 		}
 
 		const { firstName, lastName } = splitName(contactName);
-		const companyName =
-			typeof data.companyName === "string" ? data.companyName.trim() : "";
+		const companyName = data.companyName?.trim() ?? "";
 
 		let companyId: string | undefined;
 		if (companyName) {
@@ -101,7 +107,7 @@ export class C6LeadsController {
 				firstName,
 				lastName,
 				email,
-				phone: typeof data.phone === "string" ? data.phone.trim() : undefined,
+				phone: data.phone?.trim(),
 				title: "C6 website lead",
 				companyId: companyId ?? null,
 			});

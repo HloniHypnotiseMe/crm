@@ -39,7 +39,10 @@ describe("C6 lead webhook", () => {
 	});
 
 	test("rejects an invalid secret", async () => {
-		const controller = new C6LeadsController(companies as never, contacts as never);
+		const controller = new C6LeadsController(
+			companies as never,
+			contacts as never,
+		);
 
 		await expect(
 			controller.ingest("wrong", {
@@ -54,7 +57,10 @@ describe("C6 lead webhook", () => {
 	});
 
 	test("creates a company and contact from a C6 lead", async () => {
-		const controller = new C6LeadsController(companies as never, contacts as never);
+		const controller = new C6LeadsController(
+			companies as never,
+			contacts as never,
+		);
 
 		await expect(
 			controller.ingest("test-secret", {
@@ -77,10 +83,15 @@ describe("C6 lead webhook", () => {
 	test("treats duplicate contacts as already captured", async () => {
 		const duplicateContacts = {
 			create: async () => {
-				throw new ConflictException("A contact already uses that email address.");
+				throw new ConflictException(
+					"A contact already uses that email address.",
+				);
 			},
 		};
-		const controller = new C6LeadsController(companies as never, duplicateContacts as never);
+		const controller = new C6LeadsController(
+			companies as never,
+			duplicateContacts as never,
+		);
 
 		await expect(
 			controller.ingest("test-secret", {
@@ -98,7 +109,10 @@ describe("C6 lead webhook", () => {
 	});
 
 	test("ignores events that are not lead.created", async () => {
-		const controller = new C6LeadsController(companies as never, contacts as never);
+		const controller = new C6LeadsController(
+			companies as never,
+			contacts as never,
+		);
 
 		await expect(
 			controller.ingest("test-secret", {
@@ -112,7 +126,10 @@ describe("C6 lead webhook", () => {
 	});
 
 	test("rejects lead events missing the contact email or name", async () => {
-		const controller = new C6LeadsController(companies as never, contacts as never);
+		const controller = new C6LeadsController(
+			companies as never,
+			contacts as never,
+		);
 
 		await expect(
 			controller.ingest("test-secret", {

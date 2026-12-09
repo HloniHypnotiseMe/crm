@@ -70,33 +70,33 @@ export class C6LeadsController {
       return { status: "rejected", reason: "email_and_contactName_required" };
     }
 
+    const { firstName, lastName } = splitName(contactName);
+    const companyName =
+      typeof data.companyName === "string" ? data.companyName.trim() : "";
+
+    let companyId: string | undefined;
+    if (companyName) {
+      const existing = await this.companies.list({
+        q: companyName,
+        sort: "name",
+        dir: "asc",
+        page: 1,
+        pageSize: 1,
+        owner: [],
+        industry: [],
+        enrichment: [],
+        source: [],
+        activity: [],
+        fields: {},
+        archived: false,
+      });
+      companyId =
+        existing.rows[0]?.name.toLowerCase() === companyName.toLowerCase()
+          ? existing.rows[0].id
+          : (await this.companies.create({ name: companyName })).id;
+    }
+
     try {
-      const { firstName, lastName } = splitName(contactName);
-      const companyName =
-        typeof data.companyName === "string" ? data.companyName.trim() : "";
-
-      let companyId: string | undefined;
-      if (companyName) {
-        const existing = await this.companies.list({
-          q: companyName,
-          sort: "name",
-          dir: "asc",
-          page: 1,
-          pageSize: 1,
-          owner: [],
-          industry: [],
-          enrichment: [],
-          source: [],
-          activity: [],
-          fields: {},
-          archived: false,
-        });
-        companyId =
-          existing.rows[0]?.name.toLowerCase() === companyName.toLowerCase()
-            ? existing.rows[0].id
-            : (await this.companies.create({ name: companyName })).id;
-      }
-
       const contact = await this.contacts.create({
         firstName,
         lastName,

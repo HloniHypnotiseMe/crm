@@ -125,6 +125,10 @@ export class EnvironmentVariables {
 
 	@IsOptional()
 	@IsString()
+	@MinLength(32, {
+		message:
+			"C6_MAIL_WEBHOOK_SECRET must be at least 32 characters. Generate one with: openssl rand -hex 32",
+	})
 	C6_MAIL_WEBHOOK_SECRET?: string;
 
 	@IsOptional()

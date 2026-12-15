@@ -24,7 +24,7 @@ const c6LeadEventSchema = z
 				industry: optionalText(120),
 				contactName: z.string().trim().min(1).max(200).optional(),
 				phone: optionalText(40),
-				email: z.email().max(254).optional(),
+				email: z.string().trim().email().max(254).optional(),
 				challenge: optionalText(5000),
 			})
 			.strict()

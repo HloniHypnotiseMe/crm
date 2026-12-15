@@ -8,23 +8,29 @@ import {
 	Post,
 	UnauthorizedException,
 } from "@nestjs/common";
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth";
 import { z } from "zod";
 import { CompaniesService } from "../companies/companies.service";
 import { ContactsService } from "../contacts/contacts.service";
 
-const c6LeadEventSchema = z.object({
-	event: z.string().optional(),
-	data: z
-		.object({
-			companyName: z.string().optional(),
-			industry: z.string().optional(),
-			contactName: z.string().optional(),
-			phone: z.string().optional(),
-			email: z.string().optional(),
-			challenge: z.string().optional(),
-		})
-		.optional(),
-});
+const optionalText = (max: number) => z.string().trim().max(max).optional();
+
+const c6LeadEventSchema = z
+	.object({
+		event: z.string().trim().min(1).max(100).optional(),
+		data: z
+			.object({
+				companyName: optionalText(200),
+				industry: optionalText(120),
+				contactName: z.string().trim().min(1).max(200).optional(),
+				phone: optionalText(40),
+				email: z.email().max(254).optional(),
+				challenge: optionalText(5000),
+			})
+			.strict()
+			.optional(),
+	})
+	.strict();
 
 type C6LeadEventPayload = z.input<typeof c6LeadEventSchema>;
 
@@ -50,6 +56,7 @@ export class C6LeadsController {
 		private readonly contacts: ContactsService,
 	) {}
 
+	@AllowAnonymous()
 	@Post()
 	@HttpCode(202)
 	async ingest(
@@ -72,7 +79,7 @@ export class C6LeadsController {
 		}
 
 		const data = parsed.data.data ?? {};
-		const email = data.email?.trim() ?? "";
+		const email = data.email?.trim().toLowerCase() ?? "";
 		const contactName = data.contactName?.trim() ?? "";
 
 		if (!email || !contactName) {
@@ -99,14 +106,16 @@ export class C6LeadsController {
 				archived: false,
 			});
 			companyId =
-				existing.rows[0]?.name.toLowerCase() === companyName.toLowerCase()
-					? existing.rows[0].id
-					: (
-							await this.companies.create({
-								name: companyName,
-								industry: data.industry?.trim(),
-							})
-						).id;
+				existing.rows.find(
+					(company) =>
+						company.name.trim().toLowerCase() === companyName.toLowerCase(),
+				)?.id ??
+				(
+					await this.companies.create({
+						name: companyName,
+						industry: data.industry?.trim(),
+					})
+				).id;
 		}
 
 		try {

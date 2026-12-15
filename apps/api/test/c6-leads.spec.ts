@@ -36,6 +36,7 @@ describe("C6 lead webhook", () => {
 
 	beforeEach(() => {
 		process.env.C6_MAIL_WEBHOOK_SECRET = "test-secret";
+		createdCompanyInputs.length = 0;
 	});
 
 	afterAll(() => {
@@ -62,7 +63,6 @@ describe("C6 lead webhook", () => {
 	});
 
 	test("creates a company and contact from a C6 lead", async () => {
-		createdCompanyInputs.length = 0;
 		const controller = new C6LeadsController(
 			companies as never,
 			contacts as never,
@@ -93,6 +93,42 @@ describe("C6 lead webhook", () => {
 		]);
 	});
 
+	test("matches an exact company name rather than a partial search result", async () => {
+		const exactCompanies = {
+			list: async () => ({
+				rows: [
+					{ id: "company_partial", name: "Acme Holdings" },
+					{ id: "company_exact", name: "Acme" },
+				],
+				total: 2,
+				facetCounts: {},
+			}),
+			create: async () => {
+				throw new Error("An exact company match should prevent creation");
+			},
+		};
+		const controller = new C6LeadsController(
+			exactCompanies as never,
+			contacts as never,
+		);
+
+		await expect(
+			controller.ingest("test-secret", {
+				event: "lead.created",
+				data: {
+					contactName: "Test Lead",
+					email: "test@example.com",
+					companyName: "Acme",
+				},
+			}),
+		).resolves.toEqual({
+			status: "created",
+			contactId: "contact_123",
+			companyId: "company_exact",
+			source: "c6group.co.za",
+		});
+	});
+
 	test("treats duplicate contacts as already captured", async () => {
 		const duplicateContacts = {
 			create: async () => {
@@ -112,12 +148,96 @@ describe("C6 lead webhook", () => {
 				data: {
 					contactName: "Test Lead",
 					email: "test@example.com",
-					companyName: "Acme",
 				},
 			}),
 		).resolves.toEqual({
 			status: "already_exists",
 			email: "test@example.com",
+		});
+	});
+
+	test("normalizes lead email addresses before creating contacts", async () => {
+		let receivedEmail: string | undefined;
+		const capturingContacts = {
+			create: async (input: { firstName: string; email?: string }) => {
+				receivedEmail = input.email;
+				return { id: "contact_normalized", firstName: input.firstName };
+			},
+		};
+		const controller = new C6LeadsController(
+			companies as never,
+			capturingContacts as never,
+		);
+
+		await controller.ingest("test-secret", {
+			event: "lead.created",
+			data: {
+				contactName: "Test Lead",
+				email: "  TEST@Example.COM ",
+			},
+		});
+
+		expect(receivedEmail).toBe("test@example.com");
+	});
+
+	test("rejects malformed email addresses", async () => {
+		const controller = new C6LeadsController(
+			companies as never,
+			contacts as never,
+		);
+
+		await expect(
+			controller.ingest("test-secret", {
+				event: "lead.created",
+				data: {
+					contactName: "Test Lead",
+					email: "not-an-email",
+				},
+			}),
+		).resolves.toEqual({
+			status: "rejected",
+			reason: "invalid_payload",
+		});
+	});
+
+	test("rejects unknown payload properties", async () => {
+		const controller = new C6LeadsController(
+			companies as never,
+			contacts as never,
+		);
+
+		await expect(
+			controller.ingest("test-secret", {
+				event: "lead.created",
+				data: {
+					contactName: "Test Lead",
+					email: "test@example.com",
+					isAdmin: true,
+				},
+			} as never),
+		).resolves.toEqual({
+			status: "rejected",
+			reason: "invalid_payload",
+		});
+	});
+
+	test("rejects oversized lead fields", async () => {
+		const controller = new C6LeadsController(
+			companies as never,
+			contacts as never,
+		);
+
+		await expect(
+			controller.ingest("test-secret", {
+				event: "lead.created",
+				data: {
+					contactName: "T".repeat(201),
+					email: "test@example.com",
+				},
+			}),
+		).resolves.toEqual({
+			status: "rejected",
+			reason: "invalid_payload",
 		});
 	});
 
